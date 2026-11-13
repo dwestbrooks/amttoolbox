@@ -28,6 +28,15 @@ chk(pick(0.063) === 7, '0.0630in sheet -> 7/32in (old code said 1/4 on a 0.0005i
 chk(pick(0.100) === 8, '0.100in sheet -> 1/4in and flagged over-ladder (3x = 0.300in)')
 chk(pick(0.125) === 8, '0.125in sheet -> 1/4in and flagged over-ladder (3x = 0.375in)')
 
+// ── Rivet drill sizes (MIL-R-47196A Table I) ───────────────────────────────
+// The 7/32 entry shipped a #3 drill (0.213in) — smaller than the 0.21875in shank, so the rivet
+// could not enter the hole. Table I gives #1 (0.228in), hole limits 0.218-0.233.
+const DRILL = { 3: 0.098, 4: 0.1285, 5: 0.159, 6: 0.191, 7: 0.228, 8: 0.257 }
+console.log('-- rivet drill sizes (MIL-R-47196A Table I) --')
+for (const [dash, size] of Object.entries(DRILL))
+  chk(size > dash / 32, `${dash}/32 rivet: drill ${size}" is larger than the ${(dash / 32).toFixed(5)}" shank`)
+chk(DRILL[7] === 0.228, '7/32in drill is #1 (0.228in), not #3 (0.213in)')
+
 // ── Rivet length: grip + 1.5D, round up to 1/16 (never short) ───────────────
 const rl = (top, bot) => Math.ceil((top + bot + 1.5 * (pick(Math.max(top, bot)) / 32)) * 16)
 console.log('-- rivet length --')
@@ -97,6 +106,30 @@ console.log('-- AN bolt grip vs catalog --')
   const c = anDecode(3, 4)
   chk(Math.abs(c.total - 0.531) < 0.001, `AN3-4 total ${c.total}" (Military Fasteners 0.531) - old code said 0.500"`)
   chk(anDecode(9, 20) === null, 'AN9-20 (series not tabulated) fabricates nothing')
+}
+
+// ── Wire gauge sizing ──────────────────────────────────────────────────────
+// AWG_TABLE runs largest -> smallest, so .find() returned the heaviest conductor and every circuit
+// came back AWG 4 — a 0.5 A nav light included. Scan from the smallest wire up instead.
+{
+  const AWG = [
+    [4,41740,95,70],[6,26250,75,55],[8,16510,55,40],[10,10380,40,30],[12,6530,30,20],
+    [14,4107,20,15],[16,2583,13,10],[18,1624,10,7],[20,1022,7.5,5],[22,642,5,3],
+    [24,404,3,2],[26,254,2,1.5],[28,160,1,0.7],
+  ].map(([awg, cm, singleA, bundledA]) => ({ awg, cm, singleA, bundledA }))
+  const lightest = ok => [...AWG].reverse().find(ok) ?? null
+  const size = (V, I, L, pct, inst = 'single') => {
+    const minCM = (10.75 * L * 2 * I) / (V * (pct / 100))
+    const vd = lightest(r => r.cm >= minCM)
+    const amp = lightest(r => (inst === 'single' ? r.singleA : r.bundledA) >= I)
+    return vd && amp ? Math.min(vd.awg, amp.awg) : null
+  }
+  console.log('-- wire gauge sizing --')
+  chk(size(28, 0.5, 2, 5) === 28, '0.5A / 2ft / 5% -> AWG 28 (heaviest-match bug said AWG 4)')
+  chk(size(28, 2, 20, 5) === 22, `Nav Light preset (2A/20ft/5%) -> AWG 22 (heaviest-match bug said AWG 4)`)
+  chk(size(28, 10, 15, 5) === 16, `Landing Light preset (10A/15ft/5%) -> AWG 16 (bug said AWG 4)`)
+  chk(size(28, 200, 4, 2) === null, 'Starter preset 200A -> null, not a wire that cannot carry it')
+  chk(size(28, 60, 10, 2) === 6, `60A single -> AWG ${size(28,60,10,2)} (ampacity-driven, not voltage drop)`)
 }
 
 console.log(bad ? `\n  ${bad} FAILURE(S)` : '\n  ALL PASS')

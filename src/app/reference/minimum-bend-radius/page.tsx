@@ -1,5 +1,6 @@
 import { Metadata } from 'next'
 import MinBendRadiusClient from './MinBendRadiusClient'
+import MaintenanceDisclaimer from '@/components/MaintenanceDisclaimer'
 
 export const metadata: Metadata = {
   alternates: {
@@ -10,5 +11,12 @@ export const metadata: Metadata = {
 }
 
 export default function Page() {
-  return <MinBendRadiusClient />
+  return (
+    <>
+      <MinBendRadiusClient />
+      <div className="max-w-4xl mx-auto px-4 pb-8">
+        <MaintenanceDisclaimer />
+      </div>
+    </>
+  )
 }

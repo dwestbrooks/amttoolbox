@@ -71,7 +71,12 @@ export default function WireGaugeTool() {
 
   if (hasInputs) {
     const minCM = (K * L * 2 * I) / (V * (pct / 100))
-    const vdropEntry = AWG_TABLE.find(row => row.cm >= minCM) ?? null
+    // AWG_TABLE runs largest -> smallest, so .find() returns the heaviest conductor and every
+    // circuit came back AWG 4. Scan from the smallest wire up to get the lightest wire that still
+    // satisfies the requirement.
+    const lightest = (ok: (row: (typeof AWG_TABLE)[number]) => boolean) =>
+      [...AWG_TABLE].reverse().find(ok) ?? null
+    const vdropEntry = lightest(row => row.cm >= minCM)
 
     let vdropResult = null
     if (vdropEntry) {
@@ -81,18 +86,16 @@ export default function WireGaugeTool() {
       vdropResult = { awg: vdropEntry.awg, cm: vdropEntry.cm, actualDrop, dropPct: actualDropPct }
     }
 
-    const ampEntry = AWG_TABLE.find(row => {
+    const ampEntry = lightest(row => {
       const cap = installation === 'single' ? row.singleA : row.bundledA
       return cap >= I
-    }) ?? null
+    })
 
     let recommended: { awg: number } | null = null
+    // Both constraints must be met. Recommending on one alone (e.g. a 200 A starter circuit sized
+    // on voltage drop, where no listed wire carries 200 A) hands back a wire that will burn.
     if (vdropResult && ampEntry) {
       recommended = { awg: Math.min(vdropResult.awg, ampEntry.awg) }
-    } else if (vdropResult) {
-      recommended = { awg: vdropResult.awg }
-    } else if (ampEntry) {
-      recommended = { awg: ampEntry.awg }
     }
 
     const ampacityWarning = vdropResult !== null && ampEntry !== null && ampEntry.awg < vdropResult.awg
@@ -233,9 +236,20 @@ export default function WireGaugeTool() {
           {/* Recommended — prominent at top */}
           <div className="bg-[#1e293b] border border-[#38bdf8]/40 rounded-lg p-6">
             <p className="text-sm text-slate-400 mb-1">Recommended Wire Gauge</p>
+            {calcResult.recommended ? (
             <p className="text-5xl font-bold text-[#38bdf8] mb-1">
-              AWG {calcResult.recommended?.awg ?? '--'}
+              AWG {calcResult.recommended.awg}
             </p>
+            ) : (
+            <p className="text-2xl font-bold text-amber-300 mb-1">No listed wire meets this circuit</p>
+            )}
+            {!calcResult.recommended && (
+              <div className="mt-2 bg-amber-900/30 border border-amber-700/40 rounded-lg px-4 py-2.5 text-amber-300 text-sm">
+                ⚠️ Current exceeds the largest conductor in this table (AWG 4, 95 A single / 70 A bundled),
+                or no wire satisfies both the voltage-drop and ampacity limits. Consult the aircraft
+                manufacturer&apos;s wiring data — do not upsize by guesswork.
+              </div>
+            )}
             {actualVoltsDrop !== null && hasInputs && (
               <p className="text-base text-slate-300 mt-2">
                 <span className="font-semibold text-white">{actualVoltsDrop.toFixed(3)}V</span>

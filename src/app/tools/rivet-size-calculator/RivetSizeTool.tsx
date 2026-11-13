@@ -34,7 +34,7 @@ const TOOLING: Record<number, { drill: string; drillDecimal: number; cleco: stri
   5: { drill: '#21', drillDecimal: 0.159,  cleco: 'Black',      clecoColor: 'black'  },
   6: { drill: '#11', drillDecimal: 0.191,  cleco: 'Brass/Gold', clecoColor: 'gold'   },
   // 7 (7/32") is a real AN470 size but has no standard cleco colour — left null rather than guessed.
-  7: { drill: '#3',  drillDecimal: 0.213,  cleco: null,         clecoColor: 'slate'  },
+  7: { drill: '#1',  drillDecimal: 0.228,  cleco: null,         clecoColor: 'slate'  },
   8: { drill: 'F / 1/4"', drillDecimal: 0.257, cleco: 'Copper (large)', clecoColor: 'copper' },
 }
 
@@ -156,6 +156,7 @@ export default function RivetSizeTool() {
     // which silently under-sized thick stacks; 7 (7/32") is a real size and is now used.
     let diaIn32nds = Math.max(3, Math.ceil(thickestSheet * 3 * 32))
     const LADDER = [3, 4, 5, 6, 7, 8]
+    const overLadder = diaIn32nds > 8
     diaIn32nds = LADDER.find(d => d >= diaIn32nds) ?? 8
 
     const actualDiameter = diaIn32nds / 32
@@ -164,7 +165,12 @@ export default function RivetSizeTool() {
     const exactLength       = totalThickness + shopHeadAllowance
     const lengthIn16ths     = Math.ceil(exactLength * 16)
 
-    const partNumber = `AN${headStyle}${alloy}${diaIn32nds}-${lengthIn16ths}`
+    // When the 3x rule runs past the largest standard solid rivet, the ladder fallback would hand
+    // back 1/4" and still print a valid-looking part number next to a warning. A part number beside
+    // a warning reads as usable, so suppress the number entirely and point at approved repair data.
+    const partNumber = overLadder
+      ? 'No standard solid rivet'
+      : `AN${headStyle}${alloy}${diaIn32nds}-${lengthIn16ths}`
 
     const edgeMin = (headStyle === '426' ? 2.5 : 2.0) * actualDiameter
     const edgeRec = (headStyle === '426' ? 3.0 : 2.5) * actualDiameter

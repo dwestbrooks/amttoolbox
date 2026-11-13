@@ -233,6 +233,7 @@ console.log('-- AN bolt grip vs catalog --')
   chk(/316: \{ type: 'Hex Check \(Jam\) Nut'/.test(src), 'AN316 is a hex check/jam nut (was: plain LH nut)')
   chk(/AN363.*550°F/.test(src), 'AN363 is rated 550°F (was 450°F)')
   chk(/364: \{ type: 'Thin Self-Locking Hex Nut'/.test(src), 'AN364 is the THIN self-locking nut')
+  chk(/\(362\|363\|364\)|362\|363\|364/.test(src), 'AN363 decodes as a nut, not "could not be decoded"')
   chk(/\(H\)\?/.test(src) && /\(A\)\?\$/.test(src), 'bolt regex accepts H (drilled head) and A (undrilled shank)')
   chk(/Undrilled Shank/.test(src), 'A suffix is decoded as undrilled SHANK, not "no drilled head"')
 

@@ -202,7 +202,7 @@ function decodePartNumber(input: string): DecodeResult {
   }
 
   // --- AN NUTS ---
-  const nutMatch = raw.match(/^AN(310|315|316|320|362|364|365|366)(-\d+)?([RL])?$/)
+  const nutMatch = raw.match(/^AN(310|315|316|320|362|363|364|365|366)(-\d+)?([RL])?$/)
   if (nutMatch) {
     const nutCode = parseInt(nutMatch[1])
     const sizeCode = nutMatch[2]

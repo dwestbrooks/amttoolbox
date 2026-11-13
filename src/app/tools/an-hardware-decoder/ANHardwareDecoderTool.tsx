@@ -97,12 +97,12 @@ function toFraction32(inches: number): string {
 const AN_NUT_TYPES: Record<number, { type: string; description: string; tip: string }> = {
   310: { type: 'Castle Nut', description: 'Hex castle nut (castellated) for use with cotter pin safety. Standard AN bolt and stud applications.', tip: 'Used with AN380 cotter pins for safety wiring on critical fasteners.' },
   315: { type: 'Plain Hex Nut (Right Hand)', description: 'Standard plain hex nut, right-hand thread. Used where self-locking is not required.', tip: 'Always safety with cotter pin or wire when used in vibration-prone areas.' },
-  316: { type: 'Plain Hex Nut (Left Hand)', description: 'Standard plain hex nut with left-hand thread. Used on rotating shafts to prevent loosening.', tip: 'Left-hand thread nuts tighten in the direction of shaft rotation.' },
-  320: { type: 'Wing Nut', description: 'Wing nut for hand-tightening applications. Not for structural or critical applications.', tip: 'Wing nuts should never be used on critical flight hardware.' },
+  316: { type: 'Hex Check (Jam) Nut', description: 'Thin locking nut used to jam plain nuts, set screws and rod ends. Carries about half the tension load of an AN315 plain nut. Thread hand is an R or L suffix on the dash number (AN316-5L is 5/16-24 left-hand), not a different base number.', tip: 'A check nut locks another nut — it is not a substitute for a structural plain nut.' },
+  320: { type: 'Shear Castle Nut', description: 'Thin castellated nut with roughly half the tensile rating of an AN310 castle nut. Intended for clevis bolts and threaded taper pins that carry SHEAR load only, secured with a cotter pin.', tip: 'Do not use AN320 where the bolt is in tension — that is AN310. And it is not a wing nut; the wing nut is AN350.' },
   362: { type: 'Self-Locking Hex Nut (Thin)', description: 'Thin self-locking nut with all-metal prevailing torque feature. For temperatures up to 250°F.', tip: 'AN362 is the thin version of the self-locking nut. Do not reuse after torque removal.' },
-  363: { type: 'Self-Locking Hex Nut (All-Metal, High-Temp)', description: 'All-metal prevailing torque self-locking nut rated for high-temperature applications up to 450°F. No fiber or nylon insert.', tip: 'Use AN363 when temperatures exceed 250°F. All-metal construction maintains locking torque at elevated temperatures.' },
-  364: { type: 'Self-Locking Hex Nut', description: 'Standard self-locking hex nut with fiber insert. Not for use above 250°F or at high RPM.', tip: 'Fiber insert is destroyed at high temperatures. Use AN363 or MS21042 for high-temp applications.' },
-  365: { type: 'Self-Locking Hex Nut (Standard, Nylon Insert)', description: 'Standard self-locking hex nut with nylon/fiber insert. Rated to 250°F maximum — NOT for high-temperature applications.', tip: 'AN365 uses a nylon insert and is limited to 250°F. For elevated temperatures, use AN363 (all-metal) instead.' },
+  363: { type: 'Self-Locking Hex Nut (All-Metal, High-Temp)', description: 'All-metal prevailing torque self-locking nut rated for high-temperature applications up to 550°F. No fiber or nylon insert.', tip: 'Use AN363 when temperatures exceed 250°F. All-metal construction maintains locking torque at elevated temperatures.' },
+  364: { type: 'Thin Self-Locking Hex Nut', description: 'Thin fiber-insert self-locking nut, 250°F maximum. The reduced height suits shear applications and low-clearance spots.', tip: 'AN364 is the thin nut — use the standard-height AN365 where the joint is in tension. Fiber insert is destroyed above 250°F; use AN363 there.' },
+  365: { type: 'Self-Locking Hex Nut (Standard, Fiber Insert)', description: 'Standard-height self-locking hex nut with nylon/fiber insert for tension applications. Rated to 250°F maximum — NOT for high-temperature applications.', tip: 'AN365 uses a nylon insert and is limited to 250°F. For elevated temperatures, use AN363 (all-metal) instead.' },
   366: { type: 'Self-Locking Hex Nut (Light)', description: 'Light self-locking nut. Designed for lighter duty applications where weight is a concern.', tip: 'Verify load requirements before substituting AN366 for AN365.' },
 }
 
@@ -119,11 +119,15 @@ function decodePartNumber(input: string): DecodeResult {
   }
 
   // --- AN BOLTS: AN3 through AN20 ---
-  const boltMatch = raw.match(/^AN(3|4|5|6|7|8|9|10|12|14|16|20)(-\d+)?(A)?$/)
+  // Letters, per the AN bolt spec: "H" after the diameter = drilled head (safety wire);
+  // "A" after the dash number = undrilled shank. No letter at all = drilled shank for a
+  // cotter pin, undrilled head.
+  const boltMatch = raw.match(/^AN(3|4|5|6|7|8|9|10|12|14|16|20)(H)?-?(\d+)?(A)?$/)
   if (boltMatch) {
     const diamCode = parseInt(boltMatch[1])
-    const lengthCode = boltMatch[2] ? parseInt(boltMatch[2].replace('-', '')) : null
-    const noHoleFlag = boltMatch[3] === 'A'
+    const drilledHead = boltMatch[2] === 'H'
+    const lengthCode = boltMatch[3] ? parseInt(boltMatch[3].replace('-', '')) : null
+    const noHoleFlag = boltMatch[4] === 'A'
     const boltInfo = AN_BOLT_DIAMETERS[diamCode]
 
     // Grip is looked up from the chart, NOT computed as dash/8. The dash ladder skips
@@ -150,11 +154,14 @@ function decodePartNumber(input: string): DecodeResult {
       { text: 'AN', label: 'Series', color: 'bg-blue-900/60 text-blue-200 border border-blue-700/50' },
       { text: boltMatch[1], label: 'Diameter Code', color: 'bg-sky-900/60 text-sky-200 border border-sky-700/50' },
     ]
-    if (boltMatch[2]) {
-      segments.push({ text: boltMatch[2], label: 'Dash Number (length step)', color: 'bg-violet-900/60 text-violet-200 border border-violet-700/50' })
+    if (drilledHead) {
+      segments.push({ text: 'H', label: 'Drilled Head (safety wire)', color: 'bg-emerald-900/60 text-emerald-200 border border-emerald-700/50' })
+    }
+    if (boltMatch[3]) {
+      segments.push({ text: boltMatch[3], label: 'Dash Number (length step)', color: 'bg-violet-900/60 text-violet-200 border border-violet-700/50' })
     }
     if (noHoleFlag) {
-      segments.push({ text: 'A', label: 'No Drilled Head', color: 'bg-orange-900/60 text-orange-200 border border-orange-700/50' })
+      segments.push({ text: 'A', label: 'Undrilled Shank', color: 'bg-orange-900/60 text-orange-200 border border-orange-700/50' })
     }
 
     const details: { property: string; value: string }[] = [
@@ -178,12 +185,13 @@ function decodePartNumber(input: string): DecodeResult {
         })
       }
     }
-    details.push({ property: 'Drilled Head', value: noHoleFlag ? 'No (smooth head)' : 'Yes (for safety wire)' })
+    details.push({ property: 'Drilled Head', value: drilledHead ? 'Yes (for safety wire)' : 'No' })
+    details.push({ property: 'Drilled Shank', value: noHoleFlag ? 'No (undrilled — for a self-locking nut)' : 'Yes (for cotter pin)' })
 
     const lenDesc = lengthKnown && gripIn !== null && totalIn !== null
       ? `, grip ${gripFraction}, ${totalFraction} long`
       : ''
-    const desc = `AN${diamCode} hex head bolt${boltInfo ? `, ${boltInfo.diameter} diameter, ${boltInfo.threads} thread` : ''}${lenDesc}${noHoleFlag ? ', no drilled head' : ', drilled head for safety wire'}.`
+    const desc = `AN${diamCode}${drilledHead ? 'H' : ''} hex head bolt${boltInfo ? `, ${boltInfo.diameter} diameter, ${boltInfo.threads} thread` : ''}${lenDesc}${noHoleFlag ? ', undrilled shank' : ', drilled shank for cotter pin'}${drilledHead ? ', drilled head for safety wire' : ''}.`
 
     return {
       segments,
@@ -194,7 +202,7 @@ function decodePartNumber(input: string): DecodeResult {
   }
 
   // --- AN NUTS ---
-  const nutMatch = raw.match(/^AN(310|315|316|320|362|364|365|366)(-\d+)?([DR])?$/)
+  const nutMatch = raw.match(/^AN(310|315|316|320|362|364|365|366)(-\d+)?([RL])?$/)
   if (nutMatch) {
     const nutCode = parseInt(nutMatch[1])
     const sizeCode = nutMatch[2]
@@ -317,14 +325,15 @@ function decodePartNumber(input: string): DecodeResult {
 
 const AN_REFERENCE = [
   { code: 'AN3–AN20', type: 'Hex Head Bolt', notes: 'Diameter code = bolt dash size. Length is NOT the dash in eighths — read it from the AN bolt grip chart.' },
-  { code: 'AN310', type: 'Castle Nut', notes: 'For use with cotter pin (AN380). Castellated hex nut.' },
-  { code: 'AN315', type: 'Plain Hex Nut (RH)', notes: 'Standard right-hand thread plain nut.' },
-  { code: 'AN316', type: 'Plain Hex Nut (LH)', notes: 'Left-hand thread. Used on rotating shafts.' },
-  { code: 'AN320', type: 'Wing Nut', notes: 'Hand-tightening only. Non-structural.' },
+  { code: 'AN310', type: 'Airframe Castle Nut', notes: 'For use with cotter pin (AN380). Castellated hex nut.' },
+  { code: 'AN315', type: 'Plain Hex Nut', notes: 'Standard right-hand thread plain airframe nut.' },
+  { code: 'AN316', type: 'Hex Check (Jam) Nut', notes: 'Thin locking nut for plain nuts, set screws and rod ends; ~half the tension capacity of AN315. Thread hand is an R or L suffix (AN316-5L = left-hand), not a separate part number.' },
+  { code: 'AN320', type: 'Shear Castle Nut', notes: 'Thin castellated nut with about half the tensile rating of AN310. For clevis bolts and threaded taper pins loaded in SHEAR only — not a wing nut, and not a tension nut.' },
+  { code: 'AN350', type: 'Plain Wing Nut', notes: 'Hand-tightened wing nut. Non-structural.' },
   { code: 'AN362', type: 'Self-Locking Nut (Thin)', notes: 'Thin all-metal prevailing torque nut.' },
-  { code: 'AN363', type: 'Self-Locking Nut (All-Metal)', notes: 'All-metal. High-temp up to 450°F.' },
-  { code: 'AN364', type: 'Self-Locking Nut', notes: 'Fiber insert. Max 250°F. Do not reuse.' },
-  { code: 'AN365', type: 'Self-Locking Nut (Nylon Insert)', notes: 'Nylon/fiber insert. Max 250°F. NOT for high-temp.' },
+  { code: 'AN363', type: 'Self-Locking Hex Nut (All-Metal)', notes: 'All-metal, high temperature — 550°F max.' },
+  { code: 'AN364', type: 'Thin Self-Locking Hex Nut', notes: 'Thin fiber-insert nut, 250°F max. The reduced height suits shear applications; use AN365 for tension. Do not reuse.' },
+  { code: 'AN365', type: 'Self-Locking Hex Nut (Fiber Insert)', notes: 'Standard-height fiber/nylon insert nut, 250°F max. Tension applications.' },
   { code: 'AN366', type: 'Self-Locking Nut (Light)', notes: 'Lightweight variant. Verify load capacity.' },
   { code: 'AN380', type: 'Cotter Pin', notes: 'Diameter in 1/32", length in 1/4". Always use new.' },
   { code: 'AN960', type: 'Flat Washer', notes: 'Standard flat washer for bolt/nut applications.' },

@@ -191,5 +191,51 @@ console.log('-- AN bolt grip vs catalog --')
   chk(status(95, 'Lycoming', 'warm') === 'invalid', '95 on an 80 psi test is rejected as invalid')
 }
 
+// ── Bend allowance / setback / flat blank ─────────────────────────────────
+// BA = θ(R + K·T), SB = tan(θ/2)(R + T). The flat-blank formula is the subtle one: subtracting
+// setback twice is only correct for MOLD-LINE legs. With tangent-to-tangent legs the blank is
+// L1+L2+BA, and applying the mold-line formula instead cuts it short by 2·SB — scrap.
+{
+  const bend = (angleDeg, R, K, T) => {
+    const th = angleDeg * Math.PI / 180
+    const BA = th * (R + K * T)
+    const SB = Math.tan(th / 2) * (R + T)
+    return { BA, SB }
+  }
+  const flat = (l1, l2, angleDeg, R, K, T, datum) => {
+    const { BA, SB } = bend(angleDeg, R, K, T)
+    return datum === 'moldline' ? l1 + l2 + BA - 2 * SB : l1 + l2 + BA
+  }
+  console.log('-- bend allowance / setback / flat blank --')
+  // 90° bend, R = 0.125, T = 0.032, K = 0.33
+  const { BA, SB } = bend(90, 0.125, 0.33, 0.032)
+  chk(Math.abs(BA - (Math.PI / 2) * (0.125 + 0.33 * 0.032)) < 1e-9, `BA 90° R.125 T.032 K.33 = ${BA.toFixed(4)}`)
+  chk(Math.abs(SB - (0.125 + 0.032)) < 1e-9, `SB 90° = R+T exactly (tan45 = 1), got ${SB.toFixed(4)}`)
+  const ml = flat(2, 2, 90, 0.125, 0.33, 0.032, 'moldline')
+  const tg = flat(2, 2, 90, 0.125, 0.33, 0.032, 'tangent')
+  chk(Math.abs(ml - (4 + BA - 2 * SB)) < 1e-9, 'mold-line blank subtracts 2·SB')
+  chk(Math.abs(tg - (4 + BA)) < 1e-9, 'tangent-to-tangent blank adds BA only')
+  chk(tg > ml, 'tangent legs give the LONGER blank — using mold-line maths on them cuts short')
+  chk(Math.abs((tg - ml) - 2 * SB) < 1e-9, `the two answers differ by exactly 2·SB (${(2 * SB).toFixed(4)}in)`)
+}
+
+// ── AN hardware decoder data ──────────────────────────────────────────────
+// These are lookup values, so assert them against the source file rather than duplicating a table
+// (a copy would only test itself). Sources: Univair AN Hardware Guide, Aircraft Spruce catalog,
+// McFarlane/Airfasco part keys.
+{
+  const { readFileSync } = await import('node:fs')
+  const src = readFileSync('src/app/tools/an-hardware-decoder/ANHardwareDecoderTool.tsx', 'utf8')
+  console.log('-- AN decoder data --')
+  chk(/320: \{ type: 'Shear Castle Nut'/.test(src), 'AN320 is a shear castle nut (was: wing nut)')
+  chk(!/320: \{ type: 'Wing Nut'/.test(src), 'AN320 is not labelled a wing nut anywhere')
+  chk(/AN350', type: 'Plain Wing Nut'/.test(src), 'AN350 is the plain wing nut')
+  chk(/316: \{ type: 'Hex Check \(Jam\) Nut'/.test(src), 'AN316 is a hex check/jam nut (was: plain LH nut)')
+  chk(/AN363.*550°F/.test(src), 'AN363 is rated 550°F (was 450°F)')
+  chk(/364: \{ type: 'Thin Self-Locking Hex Nut'/.test(src), 'AN364 is the THIN self-locking nut')
+  chk(/\(H\)\?/.test(src) && /\(A\)\?\$/.test(src), 'bolt regex accepts H (drilled head) and A (undrilled shank)')
+  chk(/Undrilled Shank/.test(src), 'A suffix is decoded as undrilled SHANK, not "no drilled head"')
+}
+
 console.log(bad ? `\n  ${bad} FAILURE(S)` : '\n  ALL PASS')
 process.exit(bad ? 1 : 0)

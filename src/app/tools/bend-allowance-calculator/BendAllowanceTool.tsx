@@ -5,6 +5,8 @@ import { Copy, Check } from 'lucide-react'
 import ToolLayout from '@/components/ToolLayout'
 import { HelpCircle } from 'lucide-react'
 
+type LegDatum = 'moldline' | 'tangent'
+
 interface MaterialPreset {
   label: string
   k: number
@@ -35,6 +37,7 @@ export default function BendAllowanceTool() {
   const [leg2, setLeg2] = useState('')
   const [showKTooltip, setShowKTooltip] = useState(false)
   const [useOML, setUseOML] = useState(false)
+  const [legDatum, setLegDatum] = useState<LegDatum>('moldline')
   const [showMm, setShowMm] = useState(false)
   const [copied, setCopied] = useState(false)
 
@@ -66,7 +69,9 @@ export default function BendAllowanceTool() {
     BA = angleRad * (radiusNum + kNum * thicknessNum)
     SB = Math.tan(angleRad / 2) * (radiusNum + thicknessNum)
     if (!isNaN(leg1Num) && !isNaN(leg2Num) && leg1Num > 0 && leg2Num > 0) {
-      FL = leg1Num + leg2Num + BA - 2 * SB
+      FL = legDatum === 'moldline'
+        ? leg1Num + leg2Num + BA - 2 * SB
+        : leg1Num + leg2Num + BA
     }
   }
 
@@ -160,7 +165,11 @@ export default function BendAllowanceTool() {
               className={`w-full bg-slate-800 border rounded-lg px-4 py-2.5 text-white placeholder-slate-400 focus:outline-none transition-colors ${radiusTooSmall ? 'border-amber-500' : 'border-slate-600 focus:border-[#38bdf8]'}`}
             />
             {radiusTooSmall && minRadius !== null && (
-              <p className="text-xs text-amber-400 mt-1">⚠ Below min bend radius ({minRadius.toFixed(4)}&quot; for {PRESETS[preset].label})</p>
+              <p className="text-xs text-amber-400 mt-1">
+                ⚠ Below min bend radius ({minRadius.toFixed(4)}&quot; for {PRESETS[preset].label}).
+                Single-value estimate — AC 43.13-1B Table 4-6 gives a{' '}
+                <a href="/reference/minimum-bend-radius" className="underline">range by thickness and temper</a>.
+              </p>
             )}
           </div>
           <div>
@@ -182,7 +191,7 @@ export default function BendAllowanceTool() {
                 <HelpCircle className="w-4 h-4" />
                 {showKTooltip && (
                   <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-64 bg-slate-900 border border-slate-600 rounded-lg p-3 text-xs text-slate-300 z-10 shadow-xl">
-                    K-factor represents the location of the neutral axis within the material. 0.33 is typical for soft materials bent to a tight radius; 0.5 for thicker materials or larger radii.
+                    K-factor represents the location of the neutral axis within the material. It depends on the bend radius-to-thickness ratio and the forming method more than on alloy: roughly 0.33 for a tight bend (R/T below 1), rising toward 0.5 as R/T grows. The material presets are starting points, not measured values — confirm K against your forming process or a test bend.
                   </div>
                 )}
               </button>
@@ -213,6 +222,32 @@ export default function BendAllowanceTool() {
               className="w-full bg-slate-800 border border-slate-600 rounded-lg px-4 py-2.5 text-white placeholder-slate-400 focus:outline-none focus:border-[#38bdf8] transition-colors"
             />
           </div>
+        </div>
+
+        {/* Leg datum — the flat-blank formula subtracts setback twice, which is only correct if the
+            legs were measured to the virtual sharp. Measured to the tangent point instead and the
+            blank comes out 2x setback short: scrap, and too short to form. */}
+        <div className="mt-4 bg-[#0f172a] border border-slate-700 rounded-lg px-4 py-3">
+          <p className="text-xs text-slate-400 mb-2 font-medium">How were the leg lengths measured?</p>
+          <div className="flex gap-2 flex-wrap">
+            {([
+              { val: 'moldline' as LegDatum, label: 'Mold line (to the virtual sharp)' },
+              { val: 'tangent' as LegDatum, label: 'Tangent to tangent (flat only)' },
+            ]).map(opt => (
+              <button
+                key={opt.val}
+                onClick={() => setLegDatum(opt.val)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${legDatum === opt.val ? 'bg-[#38bdf8] text-[#0f172a]' : 'bg-slate-800 text-slate-300 border border-slate-600 hover:border-slate-400'}`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+          <p className="text-xs text-slate-500 mt-2">
+            {legDatum === 'moldline'
+              ? 'Flat blank = Leg 1 + Leg 2 + BA − 2 × setback. Use this when the dimensions run to where the two outer surfaces would meet.'
+              : 'Flat blank = Leg 1 + Leg 2 + BA. Use this when each leg is only the flat portion, measured from the tangent point to the end.'}
+          </p>
         </div>
 
         {/* Results */}
@@ -258,8 +293,14 @@ export default function BendAllowanceTool() {
               <p className="text-[#38bdf8]">SB = {displayVal(SB)} {unitLabel}</p>
               {FL !== null && (
                 <>
-                  <p className="mt-2">Flat Blank = L1 + L2 + BA - 2×SB</p>
-                  <p>Flat Blank = {leg1Num} + {leg2Num} + {BA.toFixed(4)} - 2×{SB.toFixed(4)}</p>
+                  <p className="mt-2">
+                    Flat Blank = {legDatum === 'moldline' ? 'L1 + L2 + BA - 2×SB' : 'L1 + L2 + BA'}
+                    <span className="text-slate-500"> ({legDatum === 'moldline' ? 'mold-line legs' : 'tangent-to-tangent legs'})</span>
+                  </p>
+                  <p>
+                    Flat Blank = {leg1Num} + {leg2Num} + {BA.toFixed(4)}
+                    {legDatum === 'moldline' ? ` - 2×${SB.toFixed(4)}` : ''}
+                  </p>
                   <p className="text-[#38bdf8]">Flat Blank = {displayVal(FL)} {unitLabel}</p>
                 </>
               )}

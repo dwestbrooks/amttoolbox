@@ -13,10 +13,23 @@ interface CylinderRow {
   reading: string
 }
 
-function getStatus(reading: number): { label: string; color: string; bg: string; border: string } {
+function getStatus(reading: number, manufacturer: Manufacturer, condition: TestCondition): { label: string; color: string; bg: string; border: string } {
   // Bands follow Lycoming SI 1191A (70 satisfactory / below 65 wear / below 60 consider removal),
   // which is the most explicit published ladder. AC 43.13-1B sets a single 60/80 removal
   // threshold on a HOT engine; Continental SB03-3 sets its limit from the master orifice reading.
+  //
+  // So the ladder is only valid for Lycoming on a warm engine. Handing a Continental owner a green
+  // "Satisfactory" from a Lycoming table — on a page that says Continental has no fixed number —
+  // is the tool contradicting itself. Show the number and say who can judge it.
+  if (reading > 80 || reading < 0) {
+    return { label: 'Invalid reading (80 psi test max)', color: 'text-red-400', bg: 'bg-red-900/30', border: 'border-red-700/40' }
+  }
+  if (condition === 'cold') {
+    return { label: 'Not judgeable — cold test', color: 'text-slate-400', bg: 'bg-slate-800/40', border: 'border-slate-600/40' }
+  }
+  if (manufacturer === 'Continental') {
+    return { label: 'Compare to master orifice (SB03-3)', color: 'text-amber-300', bg: 'bg-amber-900/20', border: 'border-amber-700/40' }
+  }
   if (reading >= 70) return { label: 'Satisfactory', color: 'text-emerald-400', bg: 'bg-emerald-900/30', border: 'border-emerald-700/40' }
   if (reading >= 65) return { label: 'Monitor', color: 'text-yellow-400', bg: 'bg-yellow-900/30', border: 'border-yellow-700/40' }
   if (reading >= 60) return { label: 'Wear — recheck at 100 hr', color: 'text-orange-400', bg: 'bg-orange-900/30', border: 'border-orange-700/40' }
@@ -172,7 +185,7 @@ export default function CompressionCheckTool() {
           <div className="space-y-3">
             {rows.map(row => {
               const val = parseFloat(row.reading)
-              const status = !isNaN(val) ? getStatus(val) : null
+              const status = !isNaN(val) ? getStatus(val, manufacturer, testCondition) : null
               return (
                 <div key={row.id} className="flex items-center gap-2 flex-wrap">
                   <div className="w-20">
@@ -243,12 +256,12 @@ export default function CompressionCheckTool() {
               <div className="bg-[#0f172a] rounded-lg p-3">
                 <p className="text-xs text-slate-400">Lowest Reading</p>
                 <p className="text-2xl font-bold text-white">{minReading}/80</p>
-                {minReading !== null && <span className={`text-xs font-semibold ${getStatus(minReading).color}`}>{getStatus(minReading).label}</span>}
+                {minReading !== null && <span className={`text-xs font-semibold ${getStatus(minReading, manufacturer, testCondition).color}`}>{getStatus(minReading, manufacturer, testCondition).label}</span>}
               </div>
               <div className="bg-[#0f172a] rounded-lg p-3">
                 <p className="text-xs text-slate-400">Highest Reading</p>
                 <p className="text-2xl font-bold text-white">{maxReading}/80</p>
-                {maxReading !== null && <span className={`text-xs font-semibold ${getStatus(maxReading).color}`}>{getStatus(maxReading).label}</span>}
+                {maxReading !== null && <span className={`text-xs font-semibold ${getStatus(maxReading, manufacturer, testCondition).color}`}>{getStatus(maxReading, manufacturer, testCondition).label}</span>}
               </div>
               <div className={`rounded-lg p-3 ${spreadWarning ? 'bg-red-900/30 border border-red-700/30' : 'bg-[#0f172a]'}`}>
                 <p className={`text-xs ${spreadWarning ? 'text-red-400' : 'text-slate-400'}`}>Spread (high − low)</p>
@@ -272,7 +285,7 @@ export default function CompressionCheckTool() {
             {/* Color Grid */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {parsedReadings.map(r => {
-                const s = getStatus(r.val)
+                const s = getStatus(r.val, manufacturer, testCondition)
                 return (
                   <div key={r.id} className={`rounded-lg p-3 border ${s.bg} ${s.border}`}>
                     <p className="text-xs text-slate-400">
@@ -321,7 +334,14 @@ export default function CompressionCheckTool() {
 
         {/* Interpretation Scale */}
         <div className="bg-[#1e293b] border border-slate-700 rounded-lg p-6 mb-6">
-          <h3 className="text-white font-semibold mb-4">Interpretation Scale</h3>
+          <h3 className="text-white font-semibold mb-4">Lycoming SI 1191A Scale</h3>
+          {manufacturer === 'Continental' && (
+            <div className="mb-3 bg-amber-900/20 border border-amber-700/30 rounded-lg px-4 py-2.5 text-xs text-amber-300">
+              Continental engines do not use this ladder — SB03-3 sets the limit from the master orifice
+              reading for your tester. Per-cylinder verdicts are suppressed above for that reason.
+            </div>
+          )}
+
           <div className="space-y-2">
             {[
               { range: '70–80/80', label: 'Satisfactory', action: 'Engine satisfactory per Lycoming SI 1191A', color: 'text-emerald-400', bg: 'bg-emerald-900/20 border-emerald-700/30' },

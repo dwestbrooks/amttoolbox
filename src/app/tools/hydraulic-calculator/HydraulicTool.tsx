@@ -43,13 +43,26 @@ export default function HydraulicTool() {
     return { labelA: `Force (${fUnit})`, labelB: `Pressure (${pUnit})`, labelResult: `Area (${aUnit})` }
   }
 
+  // Inputs are typed in whatever unit is displayed. Compute in imperial (psi / lbf / in²), then
+  // convert the answer back out — otherwise metric mode just relabels psi as kPa and reports a
+  // number 6.89x too small (and N/cm² shown as kPa is 10x off on top of that).
+  type Quantity = 'force' | 'pressure' | 'area'
+  const toImperial = (v: number, q: Quantity) =>
+    units === 'imperial' ? v : q === 'force' ? v / LBF_TO_N : q === 'pressure' ? v / PSI_TO_KPA : v / IN2_TO_CM2
+  const fromImperial = (v: number, q: Quantity) =>
+    units === 'imperial' ? v : q === 'force' ? v * LBF_TO_N : q === 'pressure' ? v * PSI_TO_KPA : v * IN2_TO_CM2
+
   function calculate(): number | null {
     const a = parseFloat(inputA)
     const b = parseFloat(inputB)
     if (isNaN(a) || isNaN(b) || b === 0) return null
-    if (mode === 'pressure') return a / b  // P = F / A
-    if (mode === 'force') return a * b     // F = P × A
-    return a / b                            // A = F / P
+    const qa: Quantity = mode === 'force' ? 'pressure' : 'force'
+    const qb: Quantity = mode === 'area' ? 'pressure' : 'area'
+    const qr: Quantity = mode === 'pressure' ? 'pressure' : mode === 'force' ? 'force' : 'area'
+    const ai = toImperial(a, qa)
+    const bi = toImperial(b, qb)
+    const raw = mode === 'force' ? ai * bi : ai / bi   // P=F/A, F=P×A, A=F/P
+    return fromImperial(raw, qr)
   }
 
   const result = calculate()
@@ -73,13 +86,11 @@ export default function HydraulicTool() {
   }
 
   function applyBoreArea() {
-    if (computedArea === null) return
-    const areaStr = computedArea.toFixed(4)
-    if (mode === 'pressure' || mode === 'force') {
-      setInputB(areaStr)
-    } else {
-      setInputA(areaStr)
-    }
+    // In area mode inputA is FORCE, so writing an area there silently turned the result into
+    // area/pressure. Area is the answer in that mode, not an input.
+    if (computedArea === null || mode === 'area') return
+    const displayArea = units === 'imperial' ? computedArea : computedArea * IN2_TO_CM2
+    setInputB(displayArea.toFixed(4))
   }
 
   // Step-by-step formula
@@ -89,10 +100,15 @@ export default function HydraulicTool() {
 
   function getFormulaLines(): string[] {
     if (!showFormula) return []
+    // In metric the inputs are N / cm² / kPa, so the raw division would not equal the answer.
+    const conv = units === 'metric'
+      ? [`converted to imperial: ${toImperial(aNum, mode === 'force' ? 'pressure' : 'force').toFixed(3)} and ${toImperial(bNum, mode === 'area' ? 'pressure' : 'area').toFixed(3)}`]
+      : []
     if (mode === 'pressure') {
       return [
         `P = F / A`,
         `P = ${aNum} / ${bNum}`,
+        ...conv,
         `P = ${result!.toFixed(2)} ${pUnit}`,
       ]
     }
@@ -100,12 +116,14 @@ export default function HydraulicTool() {
       return [
         `F = P × A`,
         `F = ${aNum} × ${bNum}`,
+        ...conv,
         `F = ${result!.toFixed(2)} ${fUnit}`,
       ]
     }
     return [
       `A = F / P`,
       `A = ${aNum} / ${bNum}`,
+      ...conv,
       `A = ${result!.toFixed(4)} ${aUnit}`,
     ]
   }
@@ -119,15 +137,19 @@ export default function HydraulicTool() {
   }
 
   function loadExample(ex: typeof COMMON_EXAMPLES[0]) {
+    // The example table is imperial; convert so it lands correctly in a metric field too.
+    const F = fromImperial(ex.force, 'force')
+    const A = fromImperial(ex.area, 'area')
+    const P = fromImperial(ex.pressure, 'pressure')
     if (mode === 'pressure') {
-      setInputA(String(ex.force))
-      setInputB(String(ex.area))
+      setInputA(String(+F.toFixed(4)))
+      setInputB(String(+A.toFixed(4)))
     } else if (mode === 'force') {
-      setInputA(String(ex.pressure))
-      setInputB(String(ex.area))
+      setInputA(String(+P.toFixed(4)))
+      setInputB(String(+A.toFixed(4)))
     } else {
-      setInputA(String(ex.force))
-      setInputB(String(ex.pressure))
+      setInputA(String(+F.toFixed(4)))
+      setInputB(String(+P.toFixed(4)))
     }
   }
 
@@ -218,14 +240,17 @@ export default function HydraulicTool() {
             </div>
             <button
               onClick={applyBoreArea}
-              disabled={computedArea === null}
+              disabled={computedArea === null || mode === 'area'}
               className="px-3 py-2 bg-[#38bdf8]/10 border border-[#38bdf8]/30 hover:bg-[#38bdf8]/20 text-[#38bdf8] rounded-lg text-sm font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
             >
               → Use Area
             </button>
           </div>
           {computedArea !== null && (
-            <p className="text-xs text-[#38bdf8] mt-1.5">Ø {boreNum}&quot; bore = {computedArea.toFixed(4)} in²</p>
+            <p className="text-xs text-[#38bdf8] mt-1.5">
+              Ø {boreNum}&quot; bore = {(units === 'imperial' ? computedArea : computedArea * IN2_TO_CM2).toFixed(4)} {aUnit}
+              <span className="text-slate-500"> · full piston area — for rod-side retraction use π(D²−d²)/4</span>
+            </p>
           )}
         </div>
 

@@ -132,5 +132,64 @@ console.log('-- AN bolt grip vs catalog --')
   chk(size(28, 60, 10, 2) === 6, `60A single -> AWG ${size(28,60,10,2)} (ampacity-driven, not voltage drop)`)
 }
 
+// ── Torque: tension vs shear columns (AC 43.13-1B Table 7-1) ───────────────
+// The tool shipped only the tension column while presenting it as generic AN bolt torque. Shear
+// nuts (MS20364 / AN320) take far less; the 3/8-24 row is 160-190 vs 95-110.
+{
+  const T = [
+    { size: 'AN3',  t: [20, 25],     s: [12, 15]     },
+    { size: 'AN4',  t: [50, 70],     s: [30, 40]     },
+    { size: 'AN5',  t: [100, 140],   s: [60, 85]     },
+    { size: 'AN6',  t: [160, 190],   s: [95, 110]    },
+    { size: 'AN7',  t: [450, 500],   s: [270, 300]   },
+    { size: 'AN8',  t: [480, 690],   s: [290, 410]   },
+    { size: 'AN10', t: [1100, 1300], s: [600, 780]   },
+    { size: 'AN12', t: [2300, 2500], s: [1300, 1500] },
+  ]
+  console.log('-- torque: tension vs shear (Table 7-1) --')
+  for (const r of T)
+    chk(r.s[1] < r.t[0], `${r.size} shear max ${r.s[1]} < tension min ${r.t[0]} in-lb`)
+  chk(T.find(r => r.size === 'AN6').s[0] === 95 && T.find(r => r.size === 'AN6').s[1] === 110,
+    'AN6 (3/8-24) shear is 95-110 in-lb, not the 160-190 tension figure')
+  const hit = v => T.filter(r => v >= r.t[0] && v <= r.t[1]).map(r => r.size)
+  chk(hit(490).length === 2 && hit(490).includes('AN7') && hit(490).includes('AN8'),
+    `490 in-lb matches AN7 and AN8 — both must be reported, got ${hit(490).join(',')}`)
+}
+
+// ── Hydraulic: metric mode must convert, not relabel ──────────────────────
+{
+  const PSI_KPA = 6.89476, LBF_N = 4.44822, IN2_CM2 = 6.4516
+  const toImp = (v, q) => q === 'force' ? v / LBF_N : q === 'pressure' ? v / PSI_KPA : v / IN2_CM2
+  const fromImp = (v, q) => q === 'force' ? v * LBF_N : q === 'pressure' ? v * PSI_KPA : v * IN2_CM2
+  const pressure = (F, A, metric) => {
+    const fi = metric ? toImp(F, 'force') : F, ai = metric ? toImp(A, 'area') : A
+    return metric ? fromImp(fi / ai, 'pressure') : fi / ai
+  }
+  console.log('-- hydraulic: metric conversion --')
+  chk(Math.abs(pressure(1, 1, true) - 10) < 0.01, '1 N over 1 cm² = 10 kPa (relabelled psi would say 1)')
+  chk(Math.abs(pressure(3000, 4.5, false) - 666.67) < 0.5, '3000 lbf over 4.5 in² = 666.67 psi (imperial unchanged)')
+  const roundTrip = fromImp(toImp(1000, 'force'), 'force')
+  chk(Math.abs(roundTrip - 1000) < 1e-9, 'force unit round-trip is lossless')
+}
+
+// ── Compression: verdicts must respect manufacturer and test condition ────
+{
+  const status = (r, m, c) => {
+    if (r > 80 || r < 0) return 'invalid'
+    if (c === 'cold') return 'cold'
+    if (m === 'Continental') return 'continental'
+    if (r >= 70) return 'satisfactory'
+    if (r >= 65) return 'monitor'
+    if (r >= 60) return 'wear'
+    return 'removal'
+  }
+  console.log('-- compression: verdict gating --')
+  chk(status(72, 'Lycoming', 'warm') === 'satisfactory', 'Lycoming 72/80 warm = Satisfactory')
+  chk(status(58, 'Lycoming', 'warm') === 'removal', 'Lycoming 58/80 warm = Consider removal')
+  chk(status(72, 'Continental', 'warm') === 'continental', 'Continental 72/80 gets no Lycoming verdict')
+  chk(status(72, 'Lycoming', 'cold') === 'cold', 'cold test gets no verdict')
+  chk(status(95, 'Lycoming', 'warm') === 'invalid', '95 on an 80 psi test is rejected as invalid')
+}
+
 console.log(bad ? `\n  ${bad} FAILURE(S)` : '\n  ALL PASS')
 process.exit(bad ? 1 : 0)

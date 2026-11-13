@@ -10,16 +10,22 @@ const TO_INLB: Record<string, number> = {
   'kgf·cm': 0.8681,
 }
 
+// AC 43.13-1B Table 7-1 gives two columns: tension nuts (MS20365 / AN310) and shear nuts
+// (MS20364 / AN320). The shear column runs roughly 40-65% of tension — using the tension figure on
+// a shear application over-torques it by half again or more (3/8-24: 160-190 vs 95-110 in-lb).
 const anBoltTorque = [
-  { size: 'AN3', diameter: '3/16"', minInLb: 20, maxInLb: 25 },
-  { size: 'AN4', diameter: '1/4"', minInLb: 50, maxInLb: 70 },
-  { size: 'AN5', diameter: '5/16"', minInLb: 100, maxInLb: 140 },
-  { size: 'AN6', diameter: '3/8"', minInLb: 160, maxInLb: 190 },
-  { size: 'AN7', diameter: '7/16"', minInLb: 450, maxInLb: 500 },
-  { size: 'AN8', diameter: '1/2"', minInLb: 480, maxInLb: 690 },
-  { size: 'AN10', diameter: '5/8"', minInLb: 1100, maxInLb: 1300 },
-  { size: 'AN12', diameter: '3/4"', minInLb: 2300, maxInLb: 2500 },
+  { size: 'AN3',  diameter: '3/16"', minInLb: 20,   maxInLb: 25,   minShear: 12,   maxShear: 15   },
+  { size: 'AN4',  diameter: '1/4"',  minInLb: 50,   maxInLb: 70,   minShear: 30,   maxShear: 40   },
+  { size: 'AN5',  diameter: '5/16"', minInLb: 100,  maxInLb: 140,  minShear: 60,   maxShear: 85   },
+  { size: 'AN6',  diameter: '3/8"',  minInLb: 160,  maxInLb: 190,  minShear: 95,   maxShear: 110  },
+  { size: 'AN7',  diameter: '7/16"', minInLb: 450,  maxInLb: 500,  minShear: 270,  maxShear: 300  },
+  { size: 'AN8',  diameter: '1/2"',  minInLb: 480,  maxInLb: 690,  minShear: 290,  maxShear: 410  },
+  { size: 'AN10', diameter: '5/8"',  minInLb: 1100, maxInLb: 1300, minShear: 600,  maxShear: 780  },
+  { size: 'AN12', diameter: '3/4"',  minInLb: 2300, maxInLb: 2500, minShear: 1300, maxShear: 1500 },
 ]
+
+type NutType = 'tension' | 'shear'
+
 
 function toNm(inLb: number) { return inLb / 8.8507 }
 function toFtLb(inLb: number) { return inLb / 12 }
@@ -39,6 +45,7 @@ export default function TorqueConverterTool() {
   const [activeUnit, setActiveUnit] = useState<string>('in-lb')
   const [findValue, setFindValue] = useState('')
   const [lubricated, setLubricated] = useState(false)
+  const [nutType, setNutType] = useState<NutType>('tension')
 
   const handleChange = (changedUnit: string, raw: string) => {
     setActiveUnit(changedUnit)
@@ -69,10 +76,11 @@ export default function TorqueConverterTool() {
   const findInLb: number | null = (!isNaN(findNum) && findValue !== '') ? findNum * TO_INLB[activeUnit] : null
 
   const matchingBolt = findInLb !== null
-    ? anBoltTorque.find(row =>
-        findInLb >= row.minInLb * lubFactor && findInLb <= row.maxInLb * lubFactor
-      )
-    : null
+    ? anBoltTorque.filter(row => {
+        const [lo, hi] = nutType === 'shear' ? [row.minShear, row.maxShear] : [row.minInLb, row.maxInLb]
+        return findInLb >= lo * lubFactor && findInLb <= hi * lubFactor
+      })
+    : []
 
   return (
     <ToolLayout
@@ -184,9 +192,13 @@ export default function TorqueConverterTool() {
           </div>
           {findValue !== '' && findInLb !== null && (
             <p className="mt-2 text-sm">
-              {matchingBolt
+              {matchingBolt.length > 0
                 ? <span className="text-[#38bdf8] font-semibold">
-                    Matching: {matchingBolt.size} ({(matchingBolt.minInLb * lubFactor).toFixed(0)}–{(matchingBolt.maxInLb * lubFactor).toFixed(0)} in-lb{lubricated ? ' lubricated' : ''})
+                    Matching ({nutType} nuts): {matchingBolt.map(b => {
+                      const [lo, hi] = nutType === 'shear' ? [b.minShear, b.maxShear] : [b.minInLb, b.maxInLb]
+                      return `${b.size} (${(lo * lubFactor).toFixed(0)}–${(hi * lubFactor).toFixed(0)} in-lb)`
+                    }).join(', ')}{lubricated ? ' lubricated' : ''}
+                    {matchingBolt.length > 1 && <span className="text-amber-300 font-normal"> — ranges overlap; identify the actual bolt rather than picking one</span>}
                   </span>
                 : <span className="text-slate-400">No bolt range matched for {findNum.toFixed(2)} {activeUnit} ({findInLb.toFixed(1)} in-lb)</span>
               }
@@ -200,10 +212,23 @@ export default function TorqueConverterTool() {
         <div className="flex items-center justify-between mb-1 flex-wrap gap-3">
           <div>
             <h2 className="text-lg font-semibold text-white">AN Bolt Torque Reference</h2>
-            <p className="text-xs text-slate-400">Cadmium-plated steel AN bolts, dry conditions</p>
+            <p className="text-xs text-slate-400">
+              AC 43.13-1B Table 7-1 · {nutType === 'shear' ? 'shear nuts (MS20364 / AN320)' : 'tension nuts (MS20365 / AN310)'} · oil-free cadmium-plated threads
+            </p>
           </div>
-          <button
-            onClick={() => setLubricated(!lubricated)}
+          <div className="flex gap-2 flex-wrap">
+            <button
+              onClick={() => setNutType(nutType === 'tension' ? 'shear' : 'tension')}
+              className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors border ${
+                nutType === 'shear'
+                  ? 'bg-amber-400 text-[#0f172a] border-amber-400'
+                  : 'bg-slate-800 text-slate-300 border-slate-600 hover:border-slate-400'
+              }`}
+            >
+              {nutType === 'shear' ? 'Shear nuts' : 'Tension nuts'}
+            </button>
+            <button
+              onClick={() => setLubricated(!lubricated)}
             className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors border ${
               lubricated
                 ? 'bg-[#38bdf8] text-[#0f172a] border-[#38bdf8]'
@@ -212,6 +237,7 @@ export default function TorqueConverterTool() {
           >
             {lubricated ? '✓ Lubricated Values' : 'Show Lubricated Values'}
           </button>
+          </div>
         </div>
 
         <div className="overflow-x-auto mt-4">
@@ -227,11 +253,12 @@ export default function TorqueConverterTool() {
             </thead>
             <tbody className="divide-y divide-slate-800">
               {anBoltTorque.map(row => {
-                const minVal = Math.round(row.minInLb * lubFactor * 10) / 10
-                const maxVal = Math.round(row.maxInLb * lubFactor * 10) / 10
+                const [rawMin, rawMax] = nutType === 'shear' ? [row.minShear, row.maxShear] : [row.minInLb, row.maxInLb]
+                const minVal = Math.round(rawMin * lubFactor * 10) / 10
+                const maxVal = Math.round(rawMax * lubFactor * 10) / 10
                 const isMatch = findInLb !== null &&
-                  findInLb >= row.minInLb * lubFactor &&
-                  findInLb <= row.maxInLb * lubFactor
+                  findInLb >= rawMin * lubFactor &&
+                  findInLb <= rawMax * lubFactor
                 return (
                   <tr
                     key={row.size}

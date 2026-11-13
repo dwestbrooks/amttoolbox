@@ -68,7 +68,7 @@ function decodeMS(raw: string): DecodeResult {
       { property: 'Alloy', value: mat ? mat.alloy : 'Unknown material code' },
       { property: 'Shear Strength', value: mat ? mat.strength : '--' },
       { property: 'Nominal Diameter', value: diameter },
-      { property: 'Grip Length', value: length },
+      { property: 'Nominal Length (16ths in)', value: length },
     ]
 
     return {
@@ -84,7 +84,12 @@ function decodeMS(raw: string): DecodeResult {
   if (nutMatch) {
     const pn = nutMatch[1]
     const dashNum = parseInt(nutMatch[2])
-    const nutType = pn === '21042' ? 'Self-Locking Nut (Thin, All-Metal)' : 'Self-Locking Nut (Standard, All-Metal)'
+    // MS21042 and MS21043 are both reduced-hex-height, ring-base all-metal self-locking nuts. The
+    // difference is material and temperature, not "thin vs standard" height.
+    const nutType = pn === '21042'
+      ? 'Self-Locking Nut (All-Metal, 450°F)'
+      : 'Self-Locking Nut (CRES All-Metal, 800°F)'
+
     const thread = NUT_THREADS[dashNum] || `Unknown (dash ${dashNum})`
 
     const segments: Segment[] = [
@@ -229,28 +234,35 @@ function decodeMS(raw: string): DecodeResult {
     }
   }
 
-  // ---- MS51957 Tinnerman Nuts ----
-  const tinnermanMatch = input.match(/^MS51957-(\d+)$/)
-  if (tinnermanMatch) {
-    const dashNum = parseInt(tinnermanMatch[1])
-
-    const segments: Segment[] = [
-      { text: 'MS', label: 'Military Standard', color: 'bg-blue-900/60 text-blue-200 border border-blue-700/50' },
-      { text: '51957', label: 'Tinnerman / Speed Nut', color: 'bg-sky-900/60 text-sky-200 border border-sky-700/50' },
-      { text: `-${dashNum}`, label: 'Size / Configuration Code', color: 'bg-violet-900/60 text-violet-200 border border-violet-700/50' },
-    ]
+  // ---- MS51957 Machine Screw ----
+  // Previously decoded as a Tinnerman / speed nut. MS51957D is "Screw, Machine, Pan Head, Cross-Recessed,
+  // Corrosion Resistant Steel, UNC-2A" — a completely different hardware family. The dash number
+  // selects thread size AND length from Table I; without that table we name the family and say so
+  // rather than inventing a length.
+  const screw51957Match = input.match(/^MS51957-(\d+)(S316)?(B)?$/)
+  if (screw51957Match) {
+    const dashNum = parseInt(screw51957Match[1])
+    const is316 = screw51957Match[2] === 'S316'
+    const blackOxide = screw51957Match[3] === 'B'
 
     return {
-      segments,
-      description: 'MS51957 Tinnerman nut (speed nut / clip nut). Stamped sheet-metal spring nut for rapid installation, typically used in interior panels and non-structural access covers.',
-      details: [
-        { property: 'Type', value: 'Tinnerman / Speed Nut (clip nut)' },
-        { property: 'Dash Number', value: String(dashNum) },
-        { property: 'Material', value: 'Spring steel, cadmium plated or passivated' },
-        { property: 'Installation', value: 'Clips onto channel, stud, or bracket — no wrench needed' },
-        { property: 'Application', value: 'Interior panels, fairings, access doors, non-structural covers' },
+      segments: [
+        { text: 'MS', label: 'Military Standard', color: 'bg-blue-900/60 text-blue-200 border border-blue-700/50' },
+        { text: '51957', label: 'Machine Screw (Pan Head, CRES)', color: 'bg-sky-900/60 text-sky-200 border border-sky-700/50' },
+        { text: `-${dashNum}`, label: 'Thread Size + Length (Table I)', color: 'bg-violet-900/60 text-violet-200 border border-violet-700/50' },
+        ...(is316 ? [{ text: 'S316', label: 'Type 316/316L CRES', color: 'bg-emerald-900/60 text-emerald-200 border border-emerald-700/50' }] : []),
+        ...(blackOxide ? [{ text: 'B', label: 'Black Oxide Finish', color: 'bg-orange-900/60 text-orange-200 border border-orange-700/50' }] : []),
       ],
-      tip: 'Tinnerman nuts are NOT approved for structural primary fastening. Confirm serviceability limits in the aircraft\'s SRM.',
+      description: `MS51957 pan-head cross-recessed machine screw, ${is316 ? 'Type 316/316L' : '300-series'} corrosion-resistant steel, UNC-2A thread, ${blackOxide ? 'black oxide' : 'passivated'}. The dash number selects both the thread size and the screw length from MS51957 Table I.`,
+      details: [
+        { property: 'Type', value: 'Machine screw — pan head, cross-recessed (NASM9006)' },
+        { property: 'Thread', value: 'UNC-2A (coarse), per FED-STD-H28/2' },
+        { property: 'Material', value: is316 ? 'Type 316 / 316L CRES' : '300-series austenitic CRES' },
+        { property: 'Finish', value: blackOxide ? 'Black oxide, MIL-DTL-13924 Class 4' : 'Passivated, SAE-AMS2700' },
+        { property: 'Tensile', value: '80,000 psi minimum' },
+        { property: 'Dash Number', value: `${dashNum} — see Table I for thread size and length` },
+      ],
+      tip: 'Dash number 1 is .0860-56 UNC-2A × .125 long; the ladder is not a simple inch fraction, so look the dash up in Table I rather than scaling it. Dashes 120-142 are inactive for new design.',
     }
   }
 
@@ -281,7 +293,7 @@ export default function MSHardwareTool() {
   return (
     <ToolLayout
       title="MS Hardware Decoder"
-      description="Decode MS (Military Standard) aircraft hardware part numbers. Supports solid rivets, self-locking nuts, cotter pins, machine screws, washers, and tinnerman nuts."
+      description="Decode MS (Military Standard) aircraft hardware part numbers. Supports solid rivets, self-locking nuts, cotter pins, machine screws, washers, and pan-head machine screws."
       relatedTools={[
         { name: 'AN Hardware Decoder', href: '/tools/an-hardware-decoder', description: 'Decode AN bolts, nuts, washers, and cotter pins.' },
         { name: 'Rivet Size Calculator', href: '/tools/rivet-size-calculator', description: 'Calculate rivet diameter, edge distance, and grip length.' },
@@ -387,7 +399,7 @@ export default function MSHardwareTool() {
                 ['MS35207', 'Phillips pan head machine screw'],
                 ['MS35333', 'Flat washer'],
                 ['MS35335', 'Lock washer (split)'],
-                ['MS51957', 'Tinnerman / speed nut'],
+                ['MS51957', 'Pan-head machine screw (CRES)'],
               ].map(([pn, desc], i) => (
                 <tr key={i} className="border-b border-slate-800 last:border-b-0">
                   <td className="py-2.5 pr-4 font-mono text-[#38bdf8]">{pn}</td>

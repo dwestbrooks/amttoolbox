@@ -235,6 +235,14 @@ console.log('-- AN bolt grip vs catalog --')
   chk(/364: \{ type: 'Thin Self-Locking Hex Nut'/.test(src), 'AN364 is the THIN self-locking nut')
   chk(/\(H\)\?/.test(src) && /\(A\)\?\$/.test(src), 'bolt regex accepts H (drilled head) and A (undrilled shank)')
   chk(/Undrilled Shank/.test(src), 'A suffix is decoded as undrilled SHANK, not "no drilled head"')
+
+  // MS decoder: MS51957 is a machine screw, not a Tinnerman nut (MS51957D title).
+  const ms = readFileSync('src/app/tools/ms-hardware-decoder/MSHardwareTool.tsx', 'utf8')
+  chk(!/label: 'Tinnerman/.test(ms) && !/Tinnerman \/ speed nut'\]/.test(ms),
+    'MS51957 is not decoded or listed as a Tinnerman / speed nut')
+  chk(/51957', label: 'Machine Screw/.test(ms), 'MS51957 decodes as a pan-head CRES machine screw')
+  chk(!/'Grip Length'/.test(ms), 'MS rivet dash is labelled nominal length, not grip length')
+  chk(/Nominal Length \(16ths in\)/.test(ms), 'MS rivet length field says nominal length in 16ths')
 }
 
 console.log(bad ? `\n  ${bad} FAILURE(S)` : '\n  ALL PASS')

@@ -91,8 +91,8 @@ const groups: ToolGroup[] = [
         name: 'Combination wrench set, SAE and metric',
         note: 'A 3/8-inch to 3/4-inch range covers most general aviation fasteners.',
         budget: {
-          label: 'Craftsman 52-pc combo SAE/Metric',
-          url: 'https://www.amazon.com/CRAFTSMAN-WRENCH-SET-COMBINATION-METRIC/dp/B078NDYCSK',
+          label: 'Craftsman 32-pc combo SAE/Metric',
+          url: 'https://www.amazon.com/CRAFTSMAN-CMMT12080-32PC-Large-SAE/dp/B07KH6F8WL',
         },
         premium: {
           label: 'GEARWRENCH 24-pc long-pattern 12-pt SAE/Metric',

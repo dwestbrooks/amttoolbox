@@ -55,8 +55,8 @@ const kit: KitItem[] = [
     name: 'Combination wrench set',
     note: 'Covers most general aviation fasteners.',
     priority: 1,
-    price: 131,
-    url: 'https://www.amazon.com/CRAFTSMAN-WRENCH-SET-COMBINATION-METRIC/dp/B078NDYCSK',
+    price: 99,
+    url: 'https://www.amazon.com/CRAFTSMAN-CMMT12080-32PC-Large-SAE/dp/B07KH6F8WL',
   },
   {
     id: 'screwdrivers',

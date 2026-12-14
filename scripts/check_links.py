@@ -210,7 +210,11 @@ def inspect(urls, use_browser=True):
         if use_browser and v in ("UNVERIFIED", "UNKNOWN"):
             need.append(u)
     if need:
-        for u, (code, final, html, why) in browser_pass(need).items():
+        try:
+            seen = browser_pass(need)
+        except Exception:            # a Chromium dying mid-pass (TargetClosedError) is transient; one fresh
+            seen = browser_pass(need)  # browser, and if that dies too the run fails loud on purpose
+        for u, (code, final, html, why) in seen.items():
             v = judge(u, code, final, html, why)
             if code is not None and RANK[v] >= RANK[results[u]["verdict"]]:
                 results[u].update(verdict=v, code=code, final=final, why=why, seen="browser")
